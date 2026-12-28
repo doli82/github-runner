@@ -49,6 +49,10 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     chown -R runner:runner "${RUNNER_ROOT}"
 
+# Como nos runners do GitHub: `dotnet tool install -g` já vale no mesmo step.
+# Fica no fim do PATH porque os jobs gravam nessa pasta e o entrypoint é root.
+ENV PATH="${PATH}:/home/runner/.dotnet/tools"
+
 COPY entrypoint.sh healthcheck.sh /
 # Normaliza CRLF->LF (caso o checkout traga line endings do Windows) e torna executável.
 RUN sed -i 's/\r$//' /entrypoint.sh /healthcheck.sh && chmod +x /entrypoint.sh /healthcheck.sh

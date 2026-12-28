@@ -339,6 +339,16 @@ class EntrypointTest(unittest.TestCase):
         for v in self.CACHE_VARS:
             self.assertNotIn(v, self.job_env())
 
+    # --- ambiente dos jobs ---
+    def test_dotnet_global_tools_are_on_job_path(self):
+        # Como nos runners do GitHub: `dotnet tool install -g` vale no mesmo step.
+        self.start(RUNNER_URL="https://github.com/me/app", RUNNER_EPHEMERAL="true")
+        self.assertEqual(self.finish(), 0)
+        path = self.job_env()["PATH"].split(":")
+        self.assertIn("/home/runner/.dotnet/tools", path)
+        # No fim: a pasta é gravável pelo job e o entrypoint roda como root.
+        self.assertGreater(path.index("/home/runner/.dotnet/tools"), path.index("/usr/bin"))
+
     # --- healthcheck ---
     def health(self):
         return subprocess.run(["/healthcheck.sh"]).returncode

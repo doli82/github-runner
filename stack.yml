@@ -33,10 +33,14 @@ services:
     volumes:
       # Docker-out-of-Docker: usa o daemon do host (cache de layers fica no host).
       - /var/run/docker.sock:/var/run/docker.sock
-      # Work dir efêmero por tarefa (não compartilhar entre réplicas).
+      # Cada réplica trava uma subpasta própria (/_work/1, /_work/2, ...).
       - type: volume
         source: runner-work
         target: /_work
+      # Cache de pacotes (NuGet, npm, Composer, pip) comum a todas as réplicas do nó.
+      - type: volume
+        source: runner-cache
+        target: /_cache
 
     deploy:
       # Cada réplica = 1 job concorrente. Ajuste à capacidade do nó.
@@ -59,6 +63,8 @@ services:
 
 volumes:
   runner-work:
+  runner-cache:
+    name: runner-cache          # nome fixo: o mesmo cache serve às duas stacks
 
 secrets:
   github_pat:

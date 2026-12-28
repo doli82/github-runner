@@ -49,14 +49,14 @@ RUN set -eux; \
     rm -rf /var/lib/apt/lists/*; \
     chown -R runner:runner "${RUNNER_ROOT}"
 
-COPY entrypoint.sh /entrypoint.sh
+COPY entrypoint.sh healthcheck.sh /
 # Normaliza CRLF->LF (caso o checkout traga line endings do Windows) e torna executável.
-RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh /healthcheck.sh && chmod +x /entrypoint.sh /healthcheck.sh
 
 # Detecta runner morto para a orquestração reiniciar o container.
 # start-period folgado para cobrir config com retry de rede.
 HEALTHCHECK --interval=60s --timeout=10s --start-period=120s --retries=3 \
-    CMD pgrep -f Runner.Listener >/dev/null || exit 1
+    CMD ["/healthcheck.sh"]
 
 # Sem VOLUME de propósito: monte um volume NOMEADO para /_work pela
 # orquestração (controle de cache e sem volumes anônimos órfãos).

@@ -1,0 +1,80 @@
+version: "3.8"
+
+# GitHub Actions Runner em modo pool: as mesmas réplicas atendem TODOS os repos
+# privados da conta pessoal dona do PAT (o GitHub não tem runner de usuário).
+# Para um repo ou org fixos, use o stack.yml.
+#
+# Cada réplica procura jobs na fila, registra um runner efêmero no repo do job,
+# executa e reinicia limpa. Repos novos entram sozinhos; públicos são ignorados.
+#
+# PAT: fine-grained com acesso a "All repositories" e as permissões
+#   Administration: Read and write  (registrar e remover runners)
+#   Actions: Read-only              (ver jobs na fila)
+# ou clássico com o escopo `repo`.
+#
+# ATENÇÃO: os jobs têm acesso ao docker.sock do host e, por ele, ao PAT. Quem
+# pode alterar workflows em um dos repos alcança todos os outros.
+#
+# Deploy:
+#   echo "$GITHUB_PAT" | docker secret create github_pool_pat -
+#   docker stack deploy -c stack.pool.yml --with-registry-auth runners-pool
+#
+# Troque OWNER pelo dono do pacote no ghcr.io (minúsculo).
+
+services:
+  github-runner:
+    image: ghcr.io/OWNER/github-runner:latest
+
+    # O entrypoint termina o job atual antes de sair.
+    stop_grace_period: 1h
+
+    environment:
+      - RUNNER_MODE=pool
+      # Só pega jobs cujo runs-on esteja contido nesta lista (self-hosted,
+      # Linux e a arquitetura já entram sozinhos).
+      - RUNNER_LABELS=self-hosted,Linux,docker
+      - GITHUB_PAT_FILE=/run/secrets/github_pool_pat
+      # Opcionais (segundos):
+      # - POOL_POLL_INTERVAL=30   # pausa entre varreduras dos repos
+      # - POOL_IDLE_TIMEOUT=90    # espera pelo job antes de liberar o runner
+
+    secrets:
+      - github_pool_pat
+
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Cada réplica trava uma subpasta própria (/_work/1, /_work/2, ...).
+      - type: volume
+        source: runner-work
+        target: /_work
+      # Cache de pacotes (NuGet, npm, Composer, pip) comum a todas as réplicas do nó.
+      - type: volume
+        source: runner-cache
+        target: /_cache
+
+    deploy:
+      # Cada réplica = 1 job concorrente, somando todos os repos.
+      replicas: 2
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: start-first
+        parallelism: 1
+        delay: 10s
+      rollback_config:
+        order: start-first
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 512M
+
+volumes:
+  runner-work:
+  runner-cache:
+    name: runner-cache          # nome fixo: o mesmo cache serve às duas stacks
+
+secrets:
+  github_pool_pat:
+    external: true

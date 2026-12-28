@@ -51,11 +51,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test (entrypoint exige variáveis)
-        run: |
-          set -e
-          # Sem RUNNER_URL deve falhar com erro claro e exit != 0.
-          if docker run --rm github-runner:ci-${{ github.sha }} 2>err.log; then
-            echo "ERRO: container subiu sem RUNNER_URL"; exit 1
-          fi
-          grep -q "RUNNER_URL" err.log && echo "OK: validação de entrada funciona"
+      - name: Testes do entrypoint
+        env:
+          # Builder padrão: é o que enxerga a imagem carregada no passo anterior.
+          BUILDX_BUILDER: default
+        run: bash tests/run.sh github-runner:ci-${{ github.sha }}

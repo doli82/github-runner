@@ -14,21 +14,43 @@ ENV DEBIAN_FRONTEND=noninteractive \
 ARG RUNNER_VERSION=""
 ARG TARGETARCH=amd64
 
-# Tooling base + Docker CLI/buildx (Docker-out-of-Docker: sem daemon na imagem)
+# Tooling base + GitHub CLI + Docker CLI/buildx (Docker-out-of-Docker: sem daemon na imagem)
 RUN set -eux; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        ca-certificates curl gnupg jq git unzip bash gosu procps iputils-ping; \
+        ca-certificates curl gnupg jq git unzip bash gosu sudo procps iputils-ping; \
     install -m 0755 -d /etc/apt/keyrings; \
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc; \
     chmod a+r /etc/apt/keyrings/docker.asc; \
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
         > /etc/apt/sources.list.d/docker.list; \
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /etc/apt/keyrings/githubcli.gpg; \
+    chmod a+r /etc/apt/keyrings/githubcli.gpg; \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" \
+        > /etc/apt/sources.list.d/github-cli.list; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        docker-ce-cli docker-buildx-plugin docker-compose-plugin; \
+        docker-ce-cli docker-buildx-plugin docker-compose-plugin gh; \
     useradd -m -s /bin/bash runner; \
     rm -rf /var/lib/apt/lists/*
+
+# Como nos runners do GitHub: os jobs instalam pacotes de SO com sudo sem senha
+# (ex.: `npx playwright install --with-deps`). Dá root no container aos jobs;
+# no host eles já chegam a root pelo docker.sock.
+RUN set -eux; \
+    echo 'runner ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/runner; \
+    chmod 0440 /etc/sudoers.d/runner; \
+    visudo -c
+
+# Dependências de SO do Playwright (Chromium, Firefox e WebKit) já na imagem, só
+# para acelerar o CI: se a versão do projeto pedir outras, o --with-deps completa.
+# O Node vem emprestado da imagem oficial e não fica na imagem final.
+ARG PLAYWRIGHT_VERSION=1.65.1
+RUN --mount=type=bind,from=node:24-bookworm-slim,source=/usr/local,target=/opt/node \
+    set -eux; \
+    PATH="/opt/node/bin:${PATH}" npm_config_cache=/tmp/npm \
+        npx --yes "playwright@${PLAYWRIGHT_VERSION}" install-deps; \
+    rm -rf /tmp/npm /var/lib/apt/lists/*
 
 WORKDIR ${RUNNER_ROOT}
 

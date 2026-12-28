@@ -51,6 +51,12 @@ services:
       - type: volume
         source: runner-cache
         target: /_cache
+      # O /dev/shm padrão (64 MB) pode derrubar navegadores nos testes. O Swarm ignora
+      # shm_size; daí o tmpfs de 1 GB (só ocupa RAM em uso, no limite de memória).
+      - type: tmpfs
+        target: /dev/shm
+        tmpfs:
+          size: 1073741824
 
     deploy:
       # Cada réplica = 1 job concorrente, somando todos os repos.

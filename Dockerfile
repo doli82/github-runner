@@ -45,15 +45,20 @@ RUN set -eux; \
 # Dependências de SO do Playwright (Chromium, Firefox e WebKit) já na imagem, só
 # para acelerar o CI: se a versão do projeto pedir outras, o --with-deps completa.
 # O Node vem emprestado da imagem oficial e não fica na imagem final.
-# A DejaVu entra porque, sem ela, o sans-serif padrão vira a WenQuanYi Zen Hei
-# (chinesa, trazida pelo install-deps), que muda o layout das páginas nos testes.
+# O install-deps traz a WenQuanYi Zen Hei (chinesa), que viraria a fonte padrão e
+# mudaria o layout das páginas nos testes; a Liberation tem as medidas da Arial.
 ARG PLAYWRIGHT_VERSION=1.65.1
 RUN --mount=type=bind,from=node:24-bookworm-slim,source=/usr/local,target=/opt/node \
     set -eux; \
     PATH="/opt/node/bin:${PATH}" npm_config_cache=/tmp/npm \
         npx --yes "playwright@${PLAYWRIGHT_VERSION}" install-deps; \
-    apt-get install -y --no-install-recommends fonts-dejavu-core; \
-    fc-match sans-serif | grep -q DejaVu; \
+    apt-get install -y --no-install-recommends fonts-liberation; \
+    { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; \
+      for par in sans-serif:Sans system-ui:Sans serif:Serif monospace:Mono; do \
+          echo "<alias><family>${par%:*}</family><prefer><family>Liberation ${par#*:}</family></prefer></alias>"; \
+      done; \
+      echo '</fontconfig>'; } > /etc/fonts/local.conf; \
+    for f in sans-serif system-ui serif monospace; do fc-match "$f" | grep Liberation; done; \
     rm -rf /tmp/npm /var/lib/apt/lists/*
 
 WORKDIR ${RUNNER_ROOT}

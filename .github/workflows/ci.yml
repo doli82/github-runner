@@ -3,7 +3,7 @@ name: CI
 # Roda a cada push em um PR (evento synchronize) e na abertura/reabertura.
 on:
   pull_request:
-    branches: [master]
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}

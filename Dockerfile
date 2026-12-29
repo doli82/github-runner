@@ -45,11 +45,15 @@ RUN set -eux; \
 # Dependências de SO do Playwright (Chromium, Firefox e WebKit) já na imagem, só
 # para acelerar o CI: se a versão do projeto pedir outras, o --with-deps completa.
 # O Node vem emprestado da imagem oficial e não fica na imagem final.
+# A DejaVu entra porque, sem ela, o sans-serif padrão vira a WenQuanYi Zen Hei
+# (chinesa, trazida pelo install-deps), que muda o layout das páginas nos testes.
 ARG PLAYWRIGHT_VERSION=1.65.1
 RUN --mount=type=bind,from=node:24-bookworm-slim,source=/usr/local,target=/opt/node \
     set -eux; \
     PATH="/opt/node/bin:${PATH}" npm_config_cache=/tmp/npm \
         npx --yes "playwright@${PLAYWRIGHT_VERSION}" install-deps; \
+    apt-get install -y --no-install-recommends fonts-dejavu-core; \
+    fc-match sans-serif | grep -q DejaVu; \
     rm -rf /tmp/npm /var/lib/apt/lists/*
 
 WORKDIR ${RUNNER_ROOT}
